@@ -4,6 +4,9 @@
 // ENUMS & CONSTANTS
 // ============================================
 
+// LIMITATION: Only 7 countries currently supported with full data (country profiles, DFI eligibility, NDC targets).
+// Unsupported countries will default to 'kenya' during document extraction.
+// TODO: Add Zambia, DRC, Mozambique, Ethiopia, Senegal, Côte d'Ivoire for broader coverage.
 export const AFRICAN_COUNTRIES = [
   'kenya', 'nigeria', 'south_africa', 'tanzania', 'ghana', 'egypt', 'morocco'
 ] as const;
@@ -261,6 +264,29 @@ export interface ParisAlignment {
 }
 
 // ============================================
+// TARGET AMBITION ASSESSMENT
+// ============================================
+
+export interface TargetAmbitionAssessment {
+  isAmbitious: boolean;
+  actualReduction: number;       // % reduction from baseline
+  requiredReduction: number;     // % required for 1.5°C pathway
+  gap: number;                   // % shortfall (negative if exceeding)
+  sectorBenchmarks: SectorBenchmarkComparison[];
+  feedback: string[];
+}
+
+export interface SectorBenchmarkComparison {
+  metric: string;
+  unit: string;
+  projectValue?: number | string;
+  benchmark2030: number | string;
+  benchmark2050: number | string;
+  status: 'exceeds' | 'meets' | 'below' | 'not_assessed';
+  source: string;
+}
+
+// ============================================
 // BLENDED FINANCE STRUCTURE
 // ============================================
 
@@ -342,6 +368,7 @@ export interface AssessmentResult {
   // Compliance Checks
   sbtiAssessment: SBTiAssessment;
   parisAlignment: ParisAlignment;
+  targetAmbition: TargetAmbitionAssessment;
 
   // KPIs
   recommendedKPIs: KPIRecommendation[];

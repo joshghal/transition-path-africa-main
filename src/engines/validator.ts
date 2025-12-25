@@ -6,7 +6,9 @@ import type {
   ComponentScore,
   EligibilityStatus,
   AssessmentResult,
-  KPIRecommendation
+  KPIRecommendation,
+  TargetAmbitionAssessment,
+  SectorBenchmarkComparison
 } from '../types/index.js';
 
 import { LMA_COMPONENTS, getEligibilityThresholds, getTotalMaxScore } from '../data/lmaFramework.js';
@@ -16,6 +18,11 @@ import { assessSBTiAlignment, assessParisAlignment } from '../data/standards.js'
 import { matchDFIs } from './dfiMatcher.js';
 import { detectGreenwashing } from './greenwashDetector.js';
 import { generateBlendedStructure, generateDocumentChecklist } from './structureAdvisor.js';
+import {
+  isTargetAmbitious,
+  getSectorBenchmarks,
+  SBTI_BENCHMARKS
+} from '../data/baselineMetrics.js';
 
 // ============================================
 // MAIN VALIDATION FUNCTION
@@ -45,6 +52,9 @@ export function validateProject(project: ProjectInput): AssessmentResult {
   const sbtiAssessment = assessSBTiAlignment(project);
   const parisAlignment = assessParisAlignment(project);
 
+  // 4.5 Target ambition assessment against benchmarks
+  const targetAmbition = assessTargetAmbition(project);
+
   // 5. KPI recommendations
   const kpis = getKPIRecommendations(project);
 
@@ -65,7 +75,8 @@ export function validateProject(project: ProjectInput): AssessmentResult {
     componentScores,
     sbtiAssessment,
     parisAlignment,
-    greenwashingRisk
+    greenwashingRisk,
+    targetAmbition
   );
 
   // 11. Next steps
@@ -80,6 +91,7 @@ export function validateProject(project: ProjectInput): AssessmentResult {
     components: componentScores,
     sbtiAssessment,
     parisAlignment,
+    targetAmbition,
     recommendedKPIs: kpis,
     greenwashingRisk,
     requiredImprovements,
@@ -186,6 +198,65 @@ function generateKPIRationale(kpi: { name: string; unit: string; description: st
 }
 
 // ============================================
+// TARGET AMBITION ASSESSMENT
+// ============================================
+
+function assessTargetAmbition(project: ProjectInput): TargetAmbitionAssessment {
+  const feedback: string[] = [];
+
+  // Calculate total emissions
+  const currentTotal = project.currentEmissions.scope1 + project.currentEmissions.scope2 +
+    (project.currentEmissions.scope3 || 0);
+  const targetTotal = project.targetEmissions.scope1 + project.targetEmissions.scope2 +
+    (project.targetEmissions.scope3 || 0);
+
+  // Use baseline metrics to check ambition
+  const ambitionResult = isTargetAmbitious(currentTotal, targetTotal, project.targetYear);
+
+  // Get sector-specific benchmarks
+  const sectorBenchmarks = getSectorBenchmarks(project.sector);
+  const benchmarkComparisons: SectorBenchmarkComparison[] = sectorBenchmarks.map(benchmark => {
+    // For now, mark as not_assessed since we don't have intensity data
+    // This could be enhanced to calculate intensity from project data
+    return {
+      metric: benchmark.metric,
+      unit: benchmark.unit,
+      projectValue: undefined,
+      benchmark2030: benchmark.target2030,
+      benchmark2050: benchmark.target2050,
+      status: 'not_assessed' as const,
+      source: benchmark.source
+    };
+  });
+
+  // Generate feedback
+  if (ambitionResult.ambitious) {
+    feedback.push(`Target reduction of ${ambitionResult.reduction.toFixed(1)}% exceeds SBTi 1.5°C requirement of ${ambitionResult.required}%`);
+  } else {
+    feedback.push(`Target reduction of ${ambitionResult.reduction.toFixed(1)}% is below SBTi 1.5°C requirement of ${ambitionResult.required}%`);
+    feedback.push(`Gap of ${ambitionResult.gap.toFixed(1)}% needs to be addressed for science-based target alignment`);
+  }
+
+  // Add pathway context
+  if (project.targetYear <= 2030) {
+    feedback.push(`Near-term target: SBTi requires ${SBTI_BENCHMARKS.nearTerm.absoluteReduction_1_5C}% reduction by 2030 for 1.5°C pathway`);
+  } else if (project.targetYear <= 2040) {
+    feedback.push(`Mid-term target: Interpolated requirement is ~70% reduction`);
+  } else {
+    feedback.push(`Long-term target: SBTi requires ${SBTI_BENCHMARKS.longTerm.absoluteReduction}% reduction by 2050 with max ${SBTI_BENCHMARKS.longTerm.residualEmissions}% residual`);
+  }
+
+  return {
+    isAmbitious: ambitionResult.ambitious,
+    actualReduction: ambitionResult.reduction,
+    requiredReduction: ambitionResult.required,
+    gap: ambitionResult.gap,
+    sectorBenchmarks: benchmarkComparisons,
+    feedback
+  };
+}
+
+// ============================================
 // RECOMMENDATION GENERATION
 // ============================================
 
@@ -198,7 +269,8 @@ function generateRecommendations(
   _components: LMAComponentScores,
   sbti: { feedback: string[] },
   paris: { feedback: string[] },
-  greenwash: { redFlags: Array<{ recommendation: string }> }
+  greenwash: { redFlags: Array<{ recommendation: string }> },
+  targetAmbition: TargetAmbitionAssessment
 ): Recommendations {
   const requiredImprovements: string[] = [];
   const suggestedEnhancements: string[] = [];
@@ -226,6 +298,11 @@ function generateRecommendations(
   greenwash.redFlags.forEach(flag => {
     requiredImprovements.push(flag.recommendation);
   });
+
+  // From target ambition assessment
+  if (!targetAmbition.isAmbitious) {
+    requiredImprovements.push(`Increase emissions reduction target by ${targetAmbition.gap.toFixed(1)}% to meet SBTi 1.5°C pathway`);
+  }
 
   return { requiredImprovements, suggestedEnhancements };
 }
