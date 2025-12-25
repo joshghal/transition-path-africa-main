@@ -1,0 +1,32 @@
+{
+  "name": "transitionpath-africa",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Make African transition projects bankable - LMA Edge Hackathon",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "npx tsx src/index.ts",
+    "inspector": "npx @modelcontextprotocol/inspector npx tsx src/index.ts"
+  },
+  "keywords": [
+    "mcp",
+    "transition-finance",
+    "africa",
+    "dfi",
+    "climate"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.1",
+    "@types/node": "^20.0.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.0.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0"
+  }
+}
